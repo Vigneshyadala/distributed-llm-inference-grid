@@ -208,6 +208,16 @@
       }
     });
   }
+  function showModel(model) {
+    const real = model && model !== "simulated";
+    $("#worker-1").style.opacity = real ? 0.28 : 1;          // the real model runs on one worker for now
+    $("#model-note").textContent = real
+      ? "A real tiny Llama-style transformer (random weights, one worker; the second worker box is unused) is running. Scheduler, cache, attention and tokens are real; the words are not, because the weights are random."
+      : "Workers are simulated until the real model is connected. The scheduler and cache are real.";
+    $("#feed-note").textContent = real
+      ? "The engine's event feed, as it happens. Tokens come from a real tiny transformer with random weights, so they are numbers, not meaningful words."
+      : "The engine's event feed, as it happens. The tokens are placeholders from the simulated model; the scheduling, batching and memory are real.";
+  }
   function beat() { const g = $("#graphic"); g.classList.remove("beat"); void g.offsetWidth; g.classList.add("beat"); }
   document.addEventListener("pointermove", (e) => {
     const t = e.target.closest && e.target.closest(".panel, .stat"); if (!t) return;
@@ -217,7 +227,7 @@
     const d = describe(ev);
     switch (ev.type) {
       case "snapshot":
-        resetState(); S.total = ev.stats.blocks_total; S.blockSize = (ev.cache && ev.cache.block_size) || S.blockSize;
+        showModel(ev.model); resetState(); S.total = ev.stats.blocks_total; S.blockSize = (ev.cache && ev.cache.block_size) || S.blockSize;
         buildBlocks(S.total); (ev.recent_steps || []).forEach(applyStep); S.nextStep = ev.stats.step;
         markEndedBefore(ev.recent_steps || []);
         renderBlocks(ev.block_map); updateStats(ev.stats); break;

@@ -32,7 +32,7 @@ The real tensor-parallel model is connected to the master later. Until then `Sim
 in: every step stores keys and values for the planned tokens in the real paged cache and answers
 the dummy token `1000 + position`. Scheduling, batching, memory use, block reuse and refusals are
 therefore real; only the token values are not. `--step-seconds` makes a step take time so batching
-can be watched.
+can be watched. A real transformer can replace it with `--model tiny`; see [model.md](model.md).
 
 ## Endpoints
 

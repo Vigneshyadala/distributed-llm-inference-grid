@@ -115,14 +115,25 @@ class Engine:
 
     # ------------------------------------------------------------------ clients
 
-    def submit(self, prompt_len, max_new_tokens, request_id=None):
-        """Queue a request and return its `Job`. Raises `QueueFull` or `ValueError`."""
+    @property
+    def model_name(self):
+        """What is behind `execute`: "simulated", "tiny-llama", and so on."""
+        return getattr(self.execute, "name", type(self.execute).__name__)
+
+    def submit(self, prompt_len, max_new_tokens, request_id=None, prompt_ids=None):
+        """Queue a request and return its `Job`. Raises `QueueFull` or `ValueError`.
+
+        `prompt_ids` are the prompt's token ids; a real model needs them, the stand-in ignores them.
+        """
+        if prompt_ids is not None and len(prompt_ids) != prompt_len:
+            raise ValueError("prompt_ids must have exactly prompt_len entries")
         if self._task is None:
             raise RuntimeError("the engine is not running; call start() first")
         if len(self.scheduler.waiting) >= self.max_waiting:
             raise QueueFull(f"{self.max_waiting} requests are already waiting")
         request = Request(request_id if request_id is not None else f"req-{next(self._counter)}",
                           prompt_len, max_new_tokens)
+        request.prompt_ids = None if prompt_ids is None else list(prompt_ids)
         job = Job(request)
         self._jobs[request.id] = job
         self.scheduler.submit(request)
@@ -227,6 +238,8 @@ class SimulatedModel:
     block reuse and `OutOfBlocks` are all real) and answers the token 1000 + its position.
     `step_seconds` makes a step take time, so streaming and batching can be watched.
     """
+
+    name = "simulated"
 
     def __init__(self, cache, step_seconds=0.0):
         self.cache = cache
