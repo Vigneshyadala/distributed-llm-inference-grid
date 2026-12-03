@@ -32,8 +32,9 @@ from the repository root with the virtual environment active.
 
 ## Honest limits to state up front
 
-- The model behind the gateway is a stand-in: it does real cache traffic and answers placeholder
-  tokens. Connecting the real tensor-parallel model is the next step.
+- By default the model behind the gateway is a stand-in: it does real cache traffic and answers placeholder
+  tokens. `--model tiny` runs a real transformer instead, but with random weights on one worker, so its
+  tokens are numbers, not language. Real tensor-parallel workers inside the engine are the next step.
 - The laptop has a 2-core CPU and no GPU, so tensor parallelism is shown for correctness and memory,
   not for speed. The backend is gloo; NCCL cannot run on this hardware.
 - Timings in the dashboard are the simulated model's. Real timings come with the load tests.
@@ -51,3 +52,4 @@ from the repository root with the virtual environment active.
 | 24 Nov | live token streaming and event feed |
 | 25 Nov | live dashboard and recorded run |
 | 26 Nov | gateway load test: TTFT, full-reply latency and tokens per second |
+| 3 Dec | a real transformer behind the engine, checked against a plain numpy reference |

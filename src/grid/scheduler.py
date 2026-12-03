@@ -55,6 +55,7 @@ class Request:
         self.arrival_step = None      # step number when it was submitted
         self.admitted_step = None     # step in which its prefill ran
         self.finished_step = None     # step in which its last token was produced
+        self.prompt_ids = None        # the prompt's token ids, when the model needs them (the stand-in does not)
 
     @property
     def total_tokens(self):

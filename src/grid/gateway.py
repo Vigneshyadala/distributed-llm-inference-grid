@@ -16,10 +16,12 @@ Errors are plain HTTP statuses: 422 for a bad request body, 413 for a request th
 in the cache, 503 (with Retry-After) when too many requests are already waiting, 500 if the model
 failed during the request.
 
-The tokenizer is a stand-in that counts words; it is replaced by the model's real tokenizer when
-the real model is connected.
+The tokenizer is a stand-in: with the simulated model it only counts words; with model="tiny" every
+word becomes a fixed token id (`hash_tokenizer`) so the real transformer has something to read. A
+real model's own tokenizer replaces it when a real checkpoint is connected.
 """
 import asyncio
+import zlib
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -30,6 +32,7 @@ from pydantic import BaseModel, Field, ValidationError
 
 from grid.engine import Engine, QueueFull, SimulatedModel
 from grid.kvcache import PagedKVCache
+from grid.model import TransformerModel
 from grid.scheduler import Scheduler
 
 
@@ -38,17 +41,48 @@ def word_tokenizer(text):
     return text.split()
 
 
+def hash_tokenizer(vocab):
+    """Stand-in tokenizer with real token ids: each word becomes a fixed id below `vocab`."""
+    def encode(text):
+        return [zlib.crc32(word.encode("utf-8")) % vocab for word in text.split()]
+    return encode
+
+
 class GenerateBody(BaseModel):
     prompt: str = Field(min_length=1, max_length=20000)
     max_new_tokens: int = Field(default=32, ge=1, le=512)
 
 
+MODELS = ("simulated", "tiny")
+
+
 def build_engine(blocks=256, block_size=16, layers=2, kv_heads=2, head_dim=8,
-                 max_batch_size=8, max_prefill_tokens=None, max_waiting=64, step_seconds=0.0):
-    """An engine on the simulated model, with a real paged cache of the given size."""
+                 max_batch_size=8, max_prefill_tokens=None, max_waiting=64, step_seconds=0.0,
+                 model="simulated", seed=0):
+    """An engine with a real paged cache of the given size.
+
+    model="simulated"  the stand-in: real cache traffic, dummy tokens (`step_seconds` makes steps take time)
+    model="tiny"       a real Llama-style transformer with random weights (the tiny test checkpoint),
+                       run through the same scheduler and cache; the cache shape then comes from the model
+    """
+    if model not in MODELS:
+        raise ValueError(f"model must be one of {MODELS}, not {model!r}")
+    tokenizer = None
+    if model == "tiny":
+        from grid.tinymodel import tiny_config, tiny_tensors
+
+        config = tiny_config()
+        layers, kv_heads, head_dim = config["layers"], config["kv_heads"], config["head_dim"]
     cache = PagedKVCache(layers, kv_heads, head_dim, block_size, blocks)
     scheduler = Scheduler(cache, max_batch_size=max_batch_size, max_prefill_tokens=max_prefill_tokens)
-    return Engine(scheduler, SimulatedModel(cache, step_seconds), max_waiting=max_waiting)
+    if model == "tiny":
+        executor = TransformerModel.from_tensors(cache, tiny_tensors(config, seed), config)
+        tokenizer = hash_tokenizer(config["vocab"])
+    else:
+        executor = SimulatedModel(cache, step_seconds)
+    engine = Engine(scheduler, executor, max_waiting=max_waiting)
+    engine.tokenizer = tokenizer
+    return engine
 
 
 async def _wait_for_disconnect(ws):
@@ -88,7 +122,15 @@ async def _send_until_done(ws, next_event):
 WEB_DIR = Path(__file__).resolve().parent / "web"
 
 
-def create_app(engine, tokenizer=word_tokenizer, web_dir=WEB_DIR):
+def create_app(engine, tokenizer=None, web_dir=WEB_DIR):
+    tokenizer = tokenizer or getattr(engine, "tokenizer", None) or word_tokenizer
+
+    def submit(prompt, max_new_tokens):
+        """Tokenise and queue a request; the token ids go along when the tokenizer gives real ids."""
+        tokens = tokenizer(prompt)
+        ids = tokens if tokens and all(isinstance(t, int) for t in tokens) else None
+        return engine.submit(max(1, len(tokens)), max_new_tokens, prompt_ids=ids), max(1, len(tokens))
+
     @asynccontextmanager
     async def lifespan(app):
         await engine.start()
@@ -114,14 +156,13 @@ def create_app(engine, tokenizer=word_tokenizer, web_dir=WEB_DIR):
     @app.get("/stats")
     async def stats():
         scheduler = engine.scheduler
-        return {"scheduler": scheduler.stats(), "cache": scheduler.cache.stats(),
+        return {"model": engine.model_name, "scheduler": scheduler.stats(), "cache": scheduler.cache.stats(),
                 "recent_steps": scheduler.timeline[-20:], "block_map": engine.block_map()}
 
     @app.post("/v1/generate")
     async def generate(body: GenerateBody):
-        prompt_tokens = max(1, len(tokenizer(body.prompt)))
         try:
-            job = engine.submit(prompt_tokens, body.max_new_tokens)
+            job, prompt_tokens = submit(body.prompt, body.max_new_tokens)
         except QueueFull as exc:
             return JSONResponse({"detail": str(exc)}, status_code=503, headers={"Retry-After": "1"})
         try:
@@ -151,7 +192,7 @@ def create_app(engine, tokenizer=word_tokenizer, web_dir=WEB_DIR):
             await ws.close(code=1008)
             return
         try:
-            job = engine.submit(max(1, len(tokenizer(body.prompt))), body.max_new_tokens)
+            job, _ = submit(body.prompt, body.max_new_tokens)
         except QueueFull as exc:
             await ws.send_json({"type": "error", "status": 503, "detail": str(exc)})
             await ws.close(code=1013)
@@ -178,7 +219,7 @@ def create_app(engine, tokenizer=word_tokenizer, web_dir=WEB_DIR):
         queue = engine.subscribe()
         try:
             scheduler = engine.scheduler
-            await ws.send_json({"type": "snapshot", "stats": scheduler.stats(), "cache": scheduler.cache.stats(),
+            await ws.send_json({"type": "snapshot", "model": engine.model_name, "stats": scheduler.stats(), "cache": scheduler.cache.stats(),
                                 "recent_steps": scheduler.timeline[-20:], "block_map": engine.block_map()})
             await _send_until_done(ws, queue.get)
         except (WebSocketDisconnect, RuntimeError):

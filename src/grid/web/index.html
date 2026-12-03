@@ -60,10 +60,10 @@
         <g class="node"><rect x="160" y="118" width="40" height="64" rx="9"/><text x="180" y="144" text-anchor="middle">gate</text><text x="180" y="158" text-anchor="middle">way</text></g>
         <g class="node hot-node"><rect x="290" y="108" width="80" height="84" rx="10"/><text x="330" y="140" text-anchor="middle">scheduler</text><text id="g-sched" x="330" y="160" text-anchor="middle" class="num">0 running</text><text id="g-wait" x="330" y="176" text-anchor="middle" class="sub">0 waiting</text></g>
         <g class="node"><rect x="390" y="44" width="46" height="52" rx="9"/><text x="413" y="66" text-anchor="middle">worker</text><text x="413" y="82" text-anchor="middle" class="sub">0</text></g>
-        <g class="node"><rect x="390" y="204" width="46" height="52" rx="9"/><text x="413" y="226" text-anchor="middle">worker</text><text x="413" y="242" text-anchor="middle" class="sub">1</text></g>
+        <g class="node" id="worker-1"><rect x="390" y="204" width="46" height="52" rx="9"/><text x="413" y="226" text-anchor="middle">worker</text><text x="413" y="242" text-anchor="middle" class="sub">1</text></g>
         <text id="g-cache" x="220" y="285" text-anchor="middle" class="sub">KV cache: blocks 0 / 0</text>
       </svg>
-      <p class="note small">Workers are simulated until the real model is connected. The scheduler and cache are real.</p>
+      <p class="note small" id="model-note">Workers are simulated until the real model is connected. The scheduler and cache are real.</p>
     </div>
   </section>
 
@@ -109,7 +109,7 @@
 
   <section id="terminal">
     <h2>Live terminal</h2>
-    <p class="sub">The engine's event feed, as it happens. The tokens are placeholders from the simulated model; the scheduling, batching and memory are real.</p>
+    <p class="sub" id="feed-note">The engine's event feed, as it happens. The tokens are placeholders from the simulated model; the scheduling, batching and memory are real.</p>
     <div class="term"><div class="term-head"><i></i><i></i><i></i><span>grid — tail -f events</span><button class="mini" id="pause">pause</button></div>
       <div class="term-body" id="term" role="log" aria-live="off"></div></div>
   </section>

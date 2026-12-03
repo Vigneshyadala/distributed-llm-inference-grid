@@ -10,7 +10,7 @@ A custom distributed inference engine in Python. It shards a Large Language Mode
 |------|-------|-------|
 | 1 | Master-worker topology (asyncio + gRPC), safetensors weight loading with memory-mapping, commit rules | Done |
 | 2 | Tensor parallelism with `torch.distributed`, asynchronous KV-cache manager, review cycles | Tensor-parallel layers and blocks done; paged KV cache done; review cycles next |
-| 3 | Continuous batching, collective-communication backend switch, FastAPI + WebSocket gateway | Batching scheduler, HTTP gateway, live streaming and first live dashboard done; backend switch next |
+| 3 | Continuous batching, collective-communication backend switch, FastAPI + WebSocket gateway | Batching scheduler, HTTP gateway, live streaming, live dashboard and a real transformer behind the engine (one worker) done; tensor-parallel workers inside the engine next |
 | 4 | Docker Swarm deployment, load tests (TTFT, inter-node latency), final report | Planned |
 
 ## Design at a glance
@@ -126,6 +126,14 @@ python scripts/load_test.py --url ws://127.0.0.1:8765 --clients 32 --max-new 24
 ```
 
 Sends many streamed requests at once and reports served and refused requests, tokens per second, and p50/p95/max for time to first token and for the full reply. Until the real model is connected it measures the scheduler, cache and gateway, not model speed. More in [docs/load-test.md](docs/load-test.md).
+
+### A real model behind the engine
+
+```
+python scripts/serve.py --model tiny
+```
+
+Runs a real Llama-style transformer (tiny, random weights) through the same scheduler and paged cache, instead of the simulated stand-in. Its tokens are checked against a plain numpy implementation, including when requests share batches. The dashboard notes which model is running. More in [docs/model.md](docs/model.md).
 
 ## Hardware and honesty notes
 
