@@ -34,7 +34,8 @@ from the repository root with the virtual environment active.
 
 - By default the model behind the gateway is a stand-in: it does real cache traffic and answers placeholder
   tokens. `--model tiny` runs a real transformer instead, but with random weights on one worker, so its
-  tokens are numbers, not language. Real tensor-parallel workers inside the engine are the next step.
+  tokens are numbers, not language. With `--workers 2` it runs on two tensor-parallel workers with a real
+  all-reduce, but they are threads on one CPU: this shows the splitting, not a speed-up.
 - The laptop has a 2-core CPU and no GPU, so tensor parallelism is shown for correctness and memory,
   not for speed. The backend is gloo; NCCL cannot run on this hardware.
 - Timings in the dashboard are the simulated model's. Real timings come with the load tests.
@@ -53,3 +54,4 @@ from the repository root with the virtual environment active.
 | 25 Nov | live dashboard and recorded run |
 | 26 Nov | gateway load test: TTFT, full-reply latency and tokens per second |
 | 3 Dec | a real transformer behind the engine, checked against a plain numpy reference |
+| 4 Dec | the model split across two tensor-parallel workers with a real all-reduce, per-worker timings on the dashboard |

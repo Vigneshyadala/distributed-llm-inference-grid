@@ -32,7 +32,7 @@ from pydantic import BaseModel, Field, ValidationError
 
 from grid.engine import Engine, QueueFull, SimulatedModel
 from grid.kvcache import PagedKVCache
-from grid.model import TransformerModel
+from grid.model import TensorParallelModel, TransformerModel
 from grid.scheduler import Scheduler
 
 
@@ -58,13 +58,17 @@ MODELS = ("simulated", "tiny")
 
 def build_engine(blocks=256, block_size=16, layers=2, kv_heads=2, head_dim=8,
                  max_batch_size=8, max_prefill_tokens=None, max_waiting=64, step_seconds=0.0,
-                 model="simulated", seed=0):
+                 model="simulated", seed=0, workers=1):
     """An engine with a real paged cache of the given size.
 
     model="simulated"  the stand-in: real cache traffic, dummy tokens (`step_seconds` makes steps take time)
     model="tiny"       a real Llama-style transformer with random weights (the tiny test checkpoint),
-                       run through the same scheduler and cache; the cache shape then comes from the model
+                       run through the same scheduler and cache; the cache shape then comes from the model.
+                       `workers` splits it across that many tensor-parallel workers (1 or 2 for this model);
+                       the cache the scheduler sees is then worker 0's, holding its share of the heads
     """
+    if workers != 1 and model != "tiny":
+        raise ValueError("only the tiny model can run on several workers")
     if model not in MODELS:
         raise ValueError(f"model must be one of {MODELS}, not {model!r}")
     tokenizer = None
@@ -73,10 +77,15 @@ def build_engine(blocks=256, block_size=16, layers=2, kv_heads=2, head_dim=8,
 
         config = tiny_config()
         layers, kv_heads, head_dim = config["layers"], config["kv_heads"], config["head_dim"]
-    cache = PagedKVCache(layers, kv_heads, head_dim, block_size, blocks)
+    if model == "tiny" and workers > 1:
+        executor = TensorParallelModel.from_tensors(tiny_tensors(config, seed), config, workers, block_size, blocks)
+        cache = executor.cache
+    else:
+        cache = PagedKVCache(layers, kv_heads, head_dim, block_size, blocks)
     scheduler = Scheduler(cache, max_batch_size=max_batch_size, max_prefill_tokens=max_prefill_tokens)
     if model == "tiny":
-        executor = TransformerModel.from_tensors(cache, tiny_tensors(config, seed), config)
+        if workers == 1:
+            executor = TransformerModel.from_tensors(cache, tiny_tensors(config, seed), config)
         tokenizer = hash_tokenizer(config["vocab"])
     else:
         executor = SimulatedModel(cache, step_seconds)
@@ -156,7 +165,7 @@ def create_app(engine, tokenizer=None, web_dir=WEB_DIR):
     @app.get("/stats")
     async def stats():
         scheduler = engine.scheduler
-        return {"model": engine.model_name, "scheduler": scheduler.stats(), "cache": scheduler.cache.stats(),
+        return {"model": engine.model_name, "workers": engine.workers, "scheduler": scheduler.stats(), "cache": scheduler.cache.stats(),
                 "recent_steps": scheduler.timeline[-20:], "block_map": engine.block_map()}
 
     @app.post("/v1/generate")
@@ -219,7 +228,7 @@ def create_app(engine, tokenizer=None, web_dir=WEB_DIR):
         queue = engine.subscribe()
         try:
             scheduler = engine.scheduler
-            await ws.send_json({"type": "snapshot", "model": engine.model_name, "stats": scheduler.stats(), "cache": scheduler.cache.stats(),
+            await ws.send_json({"type": "snapshot", "model": engine.model_name, "workers": engine.workers, "stats": scheduler.stats(), "cache": scheduler.cache.stats(),
                                 "recent_steps": scheduler.timeline[-20:], "block_map": engine.block_map()})
             await _send_until_done(ws, queue.get)
         except (WebSocketDisconnect, RuntimeError):

@@ -59,10 +59,12 @@
         <g class="node"><rect x="8" y="128" width="52" height="44" rx="9"/><text x="34" y="154" text-anchor="middle">client</text></g>
         <g class="node"><rect x="160" y="118" width="40" height="64" rx="9"/><text x="180" y="144" text-anchor="middle">gate</text><text x="180" y="158" text-anchor="middle">way</text></g>
         <g class="node hot-node"><rect x="290" y="108" width="80" height="84" rx="10"/><text x="330" y="140" text-anchor="middle">scheduler</text><text id="g-sched" x="330" y="160" text-anchor="middle" class="num">0 running</text><text id="g-wait" x="330" y="176" text-anchor="middle" class="sub">0 waiting</text></g>
-        <g class="node"><rect x="390" y="44" width="46" height="52" rx="9"/><text x="413" y="66" text-anchor="middle">worker</text><text x="413" y="82" text-anchor="middle" class="sub">0</text></g>
+        <path id="ar-link" class="arlink" d="M413 99 V201"/>
+        <g class="node" id="worker-0"><rect x="390" y="44" width="46" height="52" rx="9"/><text x="413" y="66" text-anchor="middle">worker</text><text x="413" y="82" text-anchor="middle" class="sub">0</text></g>
         <g class="node" id="worker-1"><rect x="390" y="204" width="46" height="52" rx="9"/><text x="413" y="226" text-anchor="middle">worker</text><text x="413" y="242" text-anchor="middle" class="sub">1</text></g>
         <text id="g-cache" x="220" y="285" text-anchor="middle" class="sub">KV cache: blocks 0 / 0</text>
       </svg>
+      <p class="tp-line" id="tp-line" hidden></p>
       <p class="note small" id="model-note">Workers are simulated until the real model is connected. The scheduler and cache are real.</p>
     </div>
   </section>
@@ -118,11 +120,11 @@
     <h2>Coming next</h2>
     <div class="soon">
       <div><b>Layer waterfall</b><span>time per layer on each worker</span></div>
-      <div><b>All-reduce pulse</b><span>real gloo timings between workers</span></div>
-      <div><b>Straggler glow</b><span>highlight the slowest worker per step</span></div>
+      <div class="on"><b>All-reduce pulse</b><span>live now with <code>--model tiny --workers 2</code>: the link between the workers flashes at every step</span></div>
+      <div class="on"><b>Straggler glow</b><span>live now with <code>--workers 2</code>: the slower worker glows amber when the two differ by over 10%</span></div>
       <div><b>1 vs 2 workers</b><span>the same prompt on both, side by side</span></div>
     </div>
-    <p class="note small">These need the real tensor-parallel model behind the gateway, so they are not drawn with made-up numbers here.</p>
+    <p class="note small">The two marked live use real per-worker timings from the tensor-parallel model. The others need per-layer timings and a second run, and are not drawn with made-up numbers.</p>
   </section>
 </main>
 <footer class="wrap foot">Distributed Memory Grid · built by Vignesh Yadala during the Zaalima Development internship · <span id="year"></span></footer>
