@@ -58,6 +58,14 @@ h1 em{font-style:normal;background:linear-gradient(90deg,var(--crimson),var(--ro
 @keyframes flow{0%{offset-distance:0%}100%{offset-distance:100%}}
 .node rect{fill:#321a26;stroke:var(--border);stroke-width:1.4}.node text{fill:var(--text);font:600 11px var(--display)}
 .node .num{fill:var(--rose);font:600 11px var(--mono)}.node .sub,svg>.sub{fill:var(--muted);font:500 10px var(--mono)}
+.arlink{stroke:var(--crimson);stroke-width:1.6;stroke-dasharray:4 5;fill:none;opacity:0;transition:opacity .3s}
+.arlink.on{opacity:.4}.arlink.flash{animation:arflash .6s ease-out}
+@keyframes arflash{0%{opacity:1;stroke-width:3;stroke-dashoffset:0}100%{opacity:.4;stroke-width:1.6;stroke-dashoffset:-18}}
+.node.slow rect{stroke:var(--amber);filter:drop-shadow(0 0 10px rgba(255,176,32,.65))}
+.node.pulse rect{animation:arpulse .6s ease-out}
+@keyframes arpulse{0%{stroke-width:3.4}100%{stroke-width:1.4}}
+.tp-line{font:500 11px var(--mono);color:var(--rose);margin:10px 0 0}
+.soon .on{border-color:var(--border-hot)}.soon .on b::after{content:" · live";color:var(--rose);font-weight:500}
 .hero-graphic.hot .hot-node rect{stroke:var(--crimson);filter:drop-shadow(0 0 9px rgba(255,59,92,.55))}
 .hero-graphic.beat .hot-node rect{animation:beat .55s ease-out}
 @keyframes beat{0%{stroke-width:1.4;filter:drop-shadow(0 0 0 rgba(255,59,92,0))}30%{stroke-width:3.2;filter:drop-shadow(0 0 16px rgba(255,59,92,.9))}100%{stroke-width:1.4}}

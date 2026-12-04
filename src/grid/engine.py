@@ -27,7 +27,8 @@ A subscriber sees, for all requests, each with a "t" (seconds since 1970):
     {"type": "rejected",  "id", "reason"}                          could never fit in the cache
     {"type": "step", "step", "prefill": [ids], "decode": [ids], "finished": [ids], "running",
      "waiting", "reserved_blocks", "blocks_used", "tokens_in", "ms", "stats": {...},
-     "block_map": [null | [request id, tokens held], ...]}          one entry per cache block
+     "block_map": [null | [request id, tokens held], ...],          one entry per cache block
+     "workers": {"compute_ms": [...], "reduce_ms": [...], "reduces": n}}   only with a tensor-parallel model
     {"type": "finished",  "id", "kind": "done"|"cancelled"|"error", "reason", "tokens",
      "wait_steps", "latency_steps"}
     {"type": "stopped"}                                            the engine was shut down
@@ -111,9 +112,17 @@ class Engine:
         for job in list(self._jobs.values()):
             job.push({"type": "cancelled", "reason": "engine stopped"})
         self._jobs.clear()
+        close = getattr(self.execute, "close", None)
+        if close is not None:
+            close()                                      # for example, a tensor-parallel model's worker threads
         self._publish({"type": "stopped"})
 
     # ------------------------------------------------------------------ clients
+
+    @property
+    def workers(self):
+        """How many workers run the model, or None for the stand-in (which has no real workers)."""
+        return getattr(self.execute, "world_size", 1 if self.model_name != "simulated" else None)
 
     @property
     def model_name(self):
@@ -204,9 +213,13 @@ class Engine:
                     continue
                 done = scheduler.complete_step(plan, tokens)
                 if self._subscribers:                # building the block map costs a little; only if watched
-                    self._publish({"type": "step", **scheduler.timeline[-1],
-                                   "ms": round(1000 * (time.perf_counter() - started), 3),
-                                   "stats": scheduler.stats(), "block_map": self.block_map()})
+                    event = {"type": "step", **scheduler.timeline[-1],
+                             "ms": round(1000 * (time.perf_counter() - started), 3),
+                             "stats": scheduler.stats(), "block_map": self.block_map()}
+                    workers = getattr(self.execute, "last_step", None)
+                    if workers is not None:                  # per-worker timings of a tensor-parallel model
+                        event["workers"] = workers
+                    self._publish(event)
                 for request in plan.requests:
                     job = self._jobs.get(request.id)
                     if job is not None:

@@ -10,7 +10,7 @@ A custom distributed inference engine in Python. It shards a Large Language Mode
 |------|-------|-------|
 | 1 | Master-worker topology (asyncio + gRPC), safetensors weight loading with memory-mapping, commit rules | Done |
 | 2 | Tensor parallelism with `torch.distributed`, asynchronous KV-cache manager, review cycles | Tensor-parallel layers and blocks done; paged KV cache done; review cycles next |
-| 3 | Continuous batching, collective-communication backend switch, FastAPI + WebSocket gateway | Batching scheduler, HTTP gateway, live streaming, live dashboard and a real transformer behind the engine (one worker) done; tensor-parallel workers inside the engine next |
+| 3 | Continuous batching, collective-communication backend switch, FastAPI + WebSocket gateway | Batching scheduler, HTTP gateway, live streaming, live dashboard and a real transformer behind the engine, on one or two tensor-parallel workers with a real all-reduce, done; separate processes and Docker Swarm next |
 | 4 | Docker Swarm deployment, load tests (TTFT, inter-node latency), final report | Planned |
 
 ## Design at a glance
@@ -134,6 +134,12 @@ python scripts/serve.py --model tiny
 ```
 
 Runs a real Llama-style transformer (tiny, random weights) through the same scheduler and paged cache, instead of the simulated stand-in. Its tokens are checked against a plain numpy implementation, including when requests share batches. The dashboard notes which model is running. More in [docs/model.md](docs/model.md).
+
+```
+python scripts/serve.py --model tiny --workers 2
+```
+
+Splits the same model across two tensor-parallel workers, each with half of the attention heads, half of every MLP and its own paged KV cache, adding up their results with a real all-reduce in every block. Tokens stay identical to the plain reference. The dashboard shows each worker's compute time and flashes the all-reduce link. They are threads on one CPU, so this proves the splitting, not a speed-up. More in [docs/tp-engine.md](docs/tp-engine.md).
 
 ## Hardware and honesty notes
 

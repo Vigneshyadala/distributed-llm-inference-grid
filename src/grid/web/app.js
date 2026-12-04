@@ -208,15 +208,33 @@
       }
     });
   }
-  function showModel(model) {
-    const real = model && model !== "simulated";
-    $("#worker-1").style.opacity = real ? 0.28 : 1;          // the real model runs on one worker for now
-    $("#model-note").textContent = real
+  function showModel(model, workers) {
+    const real = model && model !== "simulated", two = real && workers === 2;
+    $("#worker-1").style.opacity = real && !two ? 0.28 : 1;  // a single real worker leaves the second box unused
+    $("#ar-link").classList.toggle("on", two);
+    $("#tp-line").hidden = !two;
+    if (!two) { $("#worker-0").querySelector(".sub").textContent = "0"; $("#worker-1").querySelector(".sub").textContent = "1"; }
+    $("#model-note").textContent = two
+      ? "A real tiny Llama-style transformer (random weights) is split across two tensor-parallel workers that add up their partial results with a real all-reduce in every block. The numbers on the worker boxes are their compute time for the last step; the amber glow marks the slower one."
+      : real
       ? "A real tiny Llama-style transformer (random weights, one worker; the second worker box is unused) is running. Scheduler, cache, attention and tokens are real; the words are not, because the weights are random."
       : "Workers are simulated until the real model is connected. The scheduler and cache are real.";
     $("#feed-note").textContent = real
       ? "The engine's event feed, as it happens. Tokens come from a real tiny transformer with random weights, so they are numbers, not meaningful words."
       : "The engine's event feed, as it happens. The tokens are placeholders from the simulated model; the scheduling, batching and memory are real.";
+  }
+  function restart(el, name) { el.classList.remove(name); void el.getBoundingClientRect(); el.classList.add(name); }
+  function workersStep(ev) {
+    const w = ev.workers;
+    if (!w) return;
+    const nodes = [$("#worker-0"), $("#worker-1")], hi = Math.max.apply(null, w.compute_ms), lo = Math.min.apply(null, w.compute_ms);
+    nodes.forEach((n, i) => {
+      n.querySelector(".sub").textContent = w.compute_ms[i].toFixed(1) + " ms";
+      n.classList.toggle("slow", hi - lo > 0.1 * hi && w.compute_ms[i] === hi);
+      restart(n, "pulse");
+    });
+    restart($("#ar-link"), "flash");
+    $("#tp-line").textContent = "step " + ev.step + " · " + w.reduces + " all-reduces · time in them " + w.reduce_ms.map((x) => x.toFixed(2)).join(" / ") + " ms";
   }
   function beat() { const g = $("#graphic"); g.classList.remove("beat"); void g.offsetWidth; g.classList.add("beat"); }
   document.addEventListener("pointermove", (e) => {
@@ -227,14 +245,14 @@
     const d = describe(ev);
     switch (ev.type) {
       case "snapshot":
-        showModel(ev.model); resetState(); S.total = ev.stats.blocks_total; S.blockSize = (ev.cache && ev.cache.block_size) || S.blockSize;
+        showModel(ev.model, ev.workers); resetState(); S.total = ev.stats.blocks_total; S.blockSize = (ev.cache && ev.cache.block_size) || S.blockSize;
         buildBlocks(S.total); (ev.recent_steps || []).forEach(applyStep); S.nextStep = ev.stats.step;
         markEndedBefore(ev.recent_steps || []);
         renderBlocks(ev.block_map); updateStats(ev.stats); break;
       case "submitted": ensureReq(ev.id, { arrival: S.nextStep, prompt: ev.prompt_len, max: ev.max_new_tokens }); break;
       case "rejected": if (ev.id) ensureReq(ev.id, { arrival: S.nextStep, rejected: true }); break;
       case "step":
-        beat(); applyStep(ev); updateStats(ev.stats); renderBlocks(ev.block_map);
+        beat(); workersStep(ev); applyStep(ev); updateStats(ev.stats); renderBlocks(ev.block_map);
         S.rate.push({ t: performance.now(), n: ev.prefill.length + ev.decode.length }); updateRate(); break;
       case "finished": { const r = S.reqs.get(ev.id); if (r) { r.kind = ev.kind; r.tokens = ev.tokens; r.endStep = S.nextStep - 1; } break; }
     }

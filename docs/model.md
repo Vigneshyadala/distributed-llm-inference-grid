@@ -47,7 +47,7 @@ works in float64, on the whole sequence at once, with no cache, no blocks and no
 ## Honest limits
 
 - The weights are random, so the replies are not language. This proves the machinery, not model quality.
-- One worker. Splitting the model across workers with real all-reduce inside the engine is next.
+- One worker by default. `--workers 2` splits it across two tensor-parallel workers; see [tp-engine.md](tp-engine.md).
 - Each request in a step runs on its own, one after another. The scheduler batches who runs and when;
   stacking several requests into one matrix multiplication is a later speed-up.
 - A real checkpoint (Qwen2.5-0.5B) and its real tokenizer are not connected yet. The model class already
