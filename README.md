@@ -141,6 +141,14 @@ python scripts/serve.py --model tiny --workers 2
 
 Splits the same model across two tensor-parallel workers, each with half of the attention heads, half of every MLP and its own paged KV cache, adding up their results with a real all-reduce in every block. Tokens stay identical to the plain reference. The dashboard shows each worker's compute time and flashes the all-reduce link. They are threads on one CPU, so this proves the splitting, not a speed-up. More in [docs/tp-engine.md](docs/tp-engine.md).
 
+### One worker and two, measured
+
+```
+python scripts/benchmark.py --out docs/benchmark-results.md
+```
+
+Runs the same requests on one worker and on two and reports tokens per second, time per step, time to first token, each worker's compute time and the time spent in all-reduces, and checks that the tokens are identical. On a 2-core laptop with a tiny model, two workers are slower than one; the report says so and why. The architecture as built, with its limits, is in [docs/architecture.md](docs/architecture.md).
+
 ## Hardware and honesty notes
 
 The development machine is a laptop with a 2-core CPU, 12 GB of RAM and no NVIDIA GPU. So:
