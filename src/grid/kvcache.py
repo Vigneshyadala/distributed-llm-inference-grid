@@ -67,17 +67,20 @@ class LayerCache:
 class PagedKVCache:
     """Blocks of keys and values for `layers` layers, shared by many sequences."""
 
-    def __init__(self, layers, kv_heads, head_dim, block_size, num_blocks, dtype="float32", backend="numpy"):
+    def __init__(self, layers, kv_heads, head_dim, block_size, num_blocks, dtype="float32", backend="numpy",
+                 store=True):
         for name, value in (("layers", layers), ("kv_heads", kv_heads), ("head_dim", head_dim),
                             ("block_size", block_size), ("num_blocks", num_blocks)):
             if not isinstance(value, int) or value < 1:
                 raise ValueError(f"{name} must be a positive whole number, not {value!r}")
         self.layers, self.kv_heads, self.head_dim = layers, kv_heads, head_dim
         self.block_size, self.num_blocks = block_size, num_blocks
-        self.dtype, self.backend = dtype, backend
+        self.dtype, self.backend, self.store = dtype, backend, store
         shape = (num_blocks, kv_heads, block_size, head_dim)
-        self._keys = [zeros(shape, dtype, backend) for _ in range(layers)]
-        self._values = [zeros(shape, dtype, backend) for _ in range(layers)]
+        # store=False keeps only the block tables (no key/value memory): a scheduler's view of a
+        # cache whose data lives in other processes. Use `advance` instead of `extend` with it.
+        self._keys = [zeros(shape, dtype, backend) for _ in range(layers)] if store else []
+        self._values = [zeros(shape, dtype, backend) for _ in range(layers)] if store else []
         self._free = list(range(num_blocks))  # a heap: the lowest free block number comes out first
         heapq.heapify(self._free)
         self._sequences = {}
@@ -149,12 +152,26 @@ class PagedKVCache:
 
     # ------------------------------------------------------------ writing and reading
 
+    def advance(self, seq_id, new_tokens):
+        """Bookkeeping only: grow every layer of a sequence by `new_tokens`, taking blocks as `extend` would.
+
+        Gives exactly the block table that `extend` of the same tokens gives, without touching data.
+        """
+        if new_tokens < 1:
+            raise CacheError("nothing to store: at least one token is needed")
+        seq = self._sequence(seq_id)
+        total = max(seq.lengths) + new_tokens
+        self._ensure(seq, total)
+        seq.lengths = [total] * self.layers
+
     def extend(self, seq_id, layer, keys, values):
         """Append new tokens' keys and values for one layer and return everything stored so far.
 
         keys and values are [1, kv_heads, new_tokens, head_dim]; the result has the same layout
         with all of the sequence's tokens, in the cache's dtype.
         """
+        if not self.store:
+            raise CacheError("this cache keeps block tables only (store=False); use advance()")
         seq = self._sequence(seq_id)
         layer = self._layer(layer)
         for name, array in (("keys", keys), ("values", values)):
