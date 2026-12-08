@@ -7,7 +7,7 @@ root with the virtual environment active. The architecture report is [architectu
 
 | Item | Status | Evidence |
 |------|--------|----------|
-| Distributed inference engine generating tokens across multiple nodes | **partly**: real tokens from a real transformer on two tensor-parallel workers, but the workers are threads in one process, not separate nodes | `python scripts/serve.py --model tiny --workers 2`, [tp-engine.md](tp-engine.md) |
+| Distributed inference engine generating tokens across multiple nodes | **partly**: real tokens from a real transformer on two tensor-parallel workers, and the workers can be separate OS processes (`--backend process`), but on one machine, not separate nodes | `python scripts/serve.py --model tiny --workers 2 --backend process`, [process-workers.md](process-workers.md) |
 | Continuous batching and KV-cache optimisation verified | done | `python scripts/batch_demo.py --check`, `python scripts/kv_demo.py --check`, [batching.md](batching.md), [kv-cache.md](kv-cache.md) |
 | Final architectural report | drafted, as built | [architecture.md](architecture.md) |
 | Deployment scripts (Docker Swarm) | **not built yet** | |
@@ -28,7 +28,7 @@ root with the virtual environment active. The architecture report is [architectu
 
 ## Honest limits to state up front
 
-- The two workers are threads in one process; there is no multi-node run yet. Separate processes and the
+- The two workers are threads or processes on one machine; there is no multi-node run yet. Separate processes and the
   Docker Swarm deployment are next.
 - On this laptop (2 CPU cores, no GPU) with a tiny model, two workers are slower than one; the benchmark
   measures that and the report explains why.

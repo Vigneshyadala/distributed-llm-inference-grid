@@ -33,6 +33,7 @@ from pydantic import BaseModel, Field, ValidationError
 from grid.engine import Engine, QueueFull, SimulatedModel
 from grid.kvcache import PagedKVCache
 from grid.model import TensorParallelModel, TransformerModel
+from grid.procmodel import ProcessTensorParallelModel
 from grid.scheduler import Scheduler
 
 
@@ -54,11 +55,12 @@ class GenerateBody(BaseModel):
 
 
 MODELS = ("simulated", "tiny")
+BACKENDS = ("thread", "process")      # how several workers run: threads of this process, or separate processes
 
 
 def build_engine(blocks=256, block_size=16, layers=2, kv_heads=2, head_dim=8,
                  max_batch_size=8, max_prefill_tokens=None, max_waiting=64, step_seconds=0.0,
-                 model="simulated", seed=0, workers=1):
+                 model="simulated", seed=0, workers=1, backend="thread"):
     """An engine with a real paged cache of the given size.
 
     model="simulated"  the stand-in: real cache traffic, dummy tokens (`step_seconds` makes steps take time)
@@ -66,11 +68,15 @@ def build_engine(blocks=256, block_size=16, layers=2, kv_heads=2, head_dim=8,
                        run through the same scheduler and cache; the cache shape then comes from the model.
                        `workers` splits it across that many tensor-parallel workers (1 or 2 for this model);
                        the cache the scheduler sees is then worker 0's, holding its share of the heads
+    backend            with several workers: "thread" (threads of this process) or "process" (one OS process
+                       each; the scheduler's cache then holds block tables only)
     """
     if workers != 1 and model != "tiny":
         raise ValueError("only the tiny model can run on several workers")
     if model not in MODELS:
         raise ValueError(f"model must be one of {MODELS}, not {model!r}")
+    if backend not in BACKENDS:
+        raise ValueError(f"backend must be one of {BACKENDS}, not {backend!r}")
     tokenizer = None
     if model == "tiny":
         from grid.tinymodel import tiny_config, tiny_tensors
@@ -78,7 +84,10 @@ def build_engine(blocks=256, block_size=16, layers=2, kv_heads=2, head_dim=8,
         config = tiny_config()
         layers, kv_heads, head_dim = config["layers"], config["kv_heads"], config["head_dim"]
     if model == "tiny" and workers > 1:
-        executor = TensorParallelModel.from_tensors(tiny_tensors(config, seed), config, workers, block_size, blocks)
+        if backend == "process":
+            executor = ProcessTensorParallelModel(tiny_tensors(config, seed), config, workers, block_size, blocks)
+        else:
+            executor = TensorParallelModel.from_tensors(tiny_tensors(config, seed), config, workers, block_size, blocks)
         cache = executor.cache
     else:
         cache = PagedKVCache(layers, kv_heads, head_dim, block_size, blocks)

@@ -4,6 +4,7 @@
     python scripts/serve.py --port 23456 --step-seconds 0.05
     python scripts/serve.py --model tiny         a real (tiny, random-weight) transformer behind the engine
     python scripts/serve.py --model tiny --workers 2    the same model split across two workers
+    python scripts/serve.py --model tiny --workers 2 --backend process    ...with each worker its own process
 
 Then, in another terminal:
     curl http://127.0.0.1:8765/health
@@ -16,7 +17,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from grid.gateway import MODELS, build_engine, create_app  # noqa: E402
+from grid.gateway import BACKENDS, MODELS, build_engine, create_app  # noqa: E402
 
 
 def main():
@@ -31,12 +32,15 @@ def main():
                         help="simulated: dummy tokens; tiny: a real Llama-style transformer with random weights")
     parser.add_argument("--workers", type=int, default=1, choices=(1, 2),
                         help="with --model tiny: run it on this many tensor-parallel workers (real all-reduce)")
+    parser.add_argument("--backend", choices=BACKENDS, default="thread",
+                        help="with --workers 2: run the workers as threads or as separate processes")
     args = parser.parse_args()
 
     import uvicorn
 
     engine = build_engine(blocks=args.blocks, max_batch_size=args.batch,
-                          max_waiting=args.max_waiting, step_seconds=args.step_seconds, model=args.model, workers=args.workers)
+                          max_waiting=args.max_waiting, step_seconds=args.step_seconds, model=args.model, workers=args.workers,
+                          backend=args.backend)
     uvicorn.run(create_app(engine), host=args.host, port=args.port, log_level="info")
 
 

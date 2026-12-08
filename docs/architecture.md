@@ -38,7 +38,8 @@ flowchart LR
 | Live dashboard | `web/` | built |
 | A real transformer behind the engine | `model.py` (`TransformerModel`) | built; tiny random-weight model |
 | Tensor-parallel workers inside the engine | `model.py` (`TensorParallelModel`) | built; two threads in one process |
-| Workers as separate processes or machines inside the engine | | **not built** |
+| Workers as separate OS processes inside the engine | `procmodel.py` (`ProcessTensorParallelModel`) | built; `--backend process`, see [process-workers.md](process-workers.md) |
+| Workers on separate machines inside the engine | | **not built** |
 | A real checkpoint (Qwen2.5-0.5B) and its tokenizer | | **not built** |
 | Docker images and a Docker Swarm stack | | **not built** |
 | NCCL backend | | switchable in design, **cannot be run on this hardware** |
@@ -147,7 +148,7 @@ doing work instead of 63%).
 
 ## Honest limits
 
-- **No multi-node run yet.** The two workers are threads in one process on one CPU. The all-reduce is real,
+- **No multi-node run yet.** The two workers are threads (or, with `--backend process`, processes) on one machine and one CPU. The all-reduce is real,
   but it is a barrier and shared memory, not a network. Separate processes (the gloo group already exists)
   and then separate machines are the next step, followed by the Docker Swarm stack.
 - **The measured result is a slowdown.** On the laptop's two cores with a tiny model, two workers are slower
