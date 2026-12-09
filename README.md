@@ -10,7 +10,7 @@ A custom distributed inference engine in Python. It shards a Large Language Mode
 |------|-------|-------|
 | 1 | Master-worker topology (asyncio + gRPC), safetensors weight loading with memory-mapping, commit rules | Done |
 | 2 | Tensor parallelism with `torch.distributed`, asynchronous KV-cache manager, review cycles | Tensor-parallel layers and blocks done; paged KV cache done; review cycles next |
-| 3 | Continuous batching, collective-communication backend switch, FastAPI + WebSocket gateway | Batching scheduler, HTTP gateway, live streaming, live dashboard and a real transformer behind the engine, on one or two tensor-parallel workers with a real all-reduce, done; separate processes and Docker Swarm next |
+| 3 | Continuous batching, collective-communication backend switch, FastAPI + WebSocket gateway | Batching scheduler, HTTP gateway, live streaming, live dashboard and a real transformer behind the engine, on one or two tensor-parallel workers with a real all-reduce, done, also as separate worker processes; Docker image and Swarm stack written, image build still to run |
 | 4 | Docker Swarm deployment, load tests (TTFT, inter-node latency), final report | Planned |
 
 ## Design at a glance
@@ -146,6 +146,17 @@ python scripts/serve.py --model tiny --workers 2 --backend process
 ```
 
 The same split with every worker as its own OS process: separate cores, a crashing worker cannot take the engine down, and the engine reports it instead of hanging. Tokens are identical to the thread version and to the reference. More in [docs/process-workers.md](docs/process-workers.md).
+
+### Docker and Docker Swarm
+
+```
+docker build -t grid-gateway:latest .
+docker swarm init
+docker stack deploy -c deploy/stack.yml grid
+python deploy/smoke.py http://127.0.0.1:23456
+```
+
+A small image (five libraries, no torch), a Swarm stack with health check, resource limits and a restart policy, and a smoke test that checks a running gateway end to end. The stack file was accepted by a real Swarm and the server was run with only those libraries; the image build itself has not been run yet. What was and was not tested, and the limits (one replica, one node), are in [docs/deployment.md](docs/deployment.md).
 
 ### One worker and two, measured
 

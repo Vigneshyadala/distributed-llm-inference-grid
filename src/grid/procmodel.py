@@ -83,8 +83,18 @@ class ProcessGroup(Group):
                 pass
 
 
-def _worker_main(rank, world_size, names, capacity, barrier, tensors, config, cache_shape, jobs, results, timeout):
-    """Entry point of a worker process (top level so it can be started by `spawn`, as on Windows)."""
+def _worker_main(*args):
+    """Entry point of a worker process (top level so it can be started by `spawn`, as on Windows).
+
+    Ctrl+C in the terminal reaches every process of the server; a worker simply leaves, quietly.
+    """
+    try:
+        _serve(*args)
+    except KeyboardInterrupt:
+        pass
+
+
+def _serve(rank, world_size, names, capacity, barrier, tensors, config, cache_shape, jobs, results, timeout):
     from grid.kvcache import PagedKVCache
     from grid.model import TransformerModel
 
@@ -98,8 +108,14 @@ def _worker_main(rank, world_size, names, capacity, barrier, tensors, config, ca
         return
     results.put(("ready", rank, True, None))
     fail_next = False
+    parent = mp.parent_process()
     while True:
-        job = jobs.get()
+        try:
+            job = jobs.get(timeout=1.0)
+        except queue.Empty:
+            if parent is not None and not parent.is_alive():   # the engine died without telling us: do not linger
+                break
+            continue
         if job is None:
             break
         kind = job[0]

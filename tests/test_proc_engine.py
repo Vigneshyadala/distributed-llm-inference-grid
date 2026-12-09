@@ -234,3 +234,61 @@ def test_a_block_table_cache_follows_a_data_cache_exactly():
     assert data.block_map() == tables.block_map() and data.free_blocks == tables.free_blocks
     with pytest.raises(CacheError, match="block tables only"):
         tables.extend("b", 0, np.zeros((1, 1, 1, 4), dtype=np.float32), np.zeros((1, 1, 1, 4), dtype=np.float32))
+
+
+# ---------------------------------------------------- leaving: Ctrl+C and an engine that dies
+
+import subprocess
+import sys
+import textwrap
+import time
+from pathlib import Path
+
+posix_only = pytest.mark.skipif(sys.platform == "win32", reason="signals to a single process are POSIX-only")
+SRC, TESTS = Path(__file__).resolve().parents[1] / "src", Path(__file__).resolve().parent
+
+
+def run_script(body, timeout=60):
+    code = textwrap.dedent(f"""
+        import sys; sys.path[:0] = [{str(SRC)!r}, {str(TESTS)!r}]
+        from grid.procmodel import ProcessTensorParallelModel
+        from test_model import CONFIG, TENSORS
+        if __name__ == "__main__":
+            model = ProcessTensorParallelModel(TENSORS, CONFIG, 2, 4, 16)
+            pids = [p.pid for p in model._processes]
+    """) + textwrap.indent(textwrap.dedent(body), "    ")
+    return subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=timeout)
+
+
+@posix_only
+def test_ctrl_c_makes_workers_leave_quietly():
+    done = run_script("""
+        import os, signal, time
+        for pid in pids:
+            os.kill(pid, signal.SIGINT)
+        time.sleep(2)
+        print("alive after SIGINT:", sum(p.is_alive() for p in model._processes))
+        model.close()
+    """)
+    assert "alive after SIGINT: 0" in done.stdout, done
+    assert "Traceback" not in done.stderr and "KeyboardInterrupt" not in done.stderr, done.stderr
+
+
+@posix_only
+def test_workers_do_not_outlive_an_engine_that_died_without_cleaning_up():
+    psutil = pytest.importorskip("psutil")
+    done = run_script("""
+        import os
+        print(*pids, flush=True)
+        os._exit(0)                                  # no close(), no atexit: as if the engine was killed
+    """)
+    pids = [int(p) for p in done.stdout.split()]
+    assert len(pids) == 2, done
+    deadline = time.time() + 15
+    while time.time() < deadline and any(psutil.pid_exists(p) and psutil.Process(p).status() != psutil.STATUS_ZOMBIE
+                                         for p in pids):
+        time.sleep(0.3)
+    left = [p for p in pids if psutil.pid_exists(p) and psutil.Process(p).status() != psutil.STATUS_ZOMBIE]
+    for p in left:                                   # never leave strays behind, even when failing
+        psutil.Process(p).kill()
+    assert not left, f"workers still running: {left}"

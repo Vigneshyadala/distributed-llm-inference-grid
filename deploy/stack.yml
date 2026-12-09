@@ -1,0 +1,43 @@
+# Docker Swarm stack for the gateway.
+#
+#   docker build -t grid-gateway:latest .
+#   docker swarm init                                  (once, on this machine)
+#   docker stack deploy -c deploy/stack.yml grid
+#   docker service ls
+#   python deploy/smoke.py http://127.0.0.1:23456
+#   docker stack rm grid
+#
+# GRID_IMAGE and GRID_PORT override the image and the published port.
+version: "3.8"
+
+services:
+  gateway:
+    image: ${GRID_IMAGE:-grid-gateway:latest}
+    ports:
+      - "${GRID_PORT:-23456}:23456"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import sys, urllib.request; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:23456/health', timeout=2).status == 200 else 1)"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+      start_period: 20s
+    stop_grace_period: 20s
+    deploy:
+      # One replica: each replica has its own engine, queue and dashboard, so several would split the
+      # picture. Scaling out needs a shared scheduler, which is not built (docs/deployment.md).
+      replicas: 1
+      restart_policy:
+        condition: on-failure
+        delay: 5s
+        max_attempts: 5
+        window: 60s
+      update_config:
+        order: stop-first
+        failure_action: rollback
+      resources:
+        limits:
+          cpus: "2.0"
+          memory: 1G
+        reservations:
+          cpus: "0.5"
+          memory: 256M
