@@ -1,0 +1,7 @@
+# What the gateway and the engine need at run time. No torch and no gRPC: those are only for the
+# separate-machine experiments (scripts/tp_check.py, the master/worker demo). This keeps the image small.
+numpy>=1.26
+safetensors>=0.4
+fastapi>=0.110
+uvicorn>=0.29
+websockets>=12

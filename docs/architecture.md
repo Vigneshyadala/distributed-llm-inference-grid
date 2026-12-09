@@ -41,7 +41,7 @@ flowchart LR
 | Workers as separate OS processes inside the engine | `procmodel.py` (`ProcessTensorParallelModel`) | built; `--backend process`, see [process-workers.md](process-workers.md) |
 | Workers on separate machines inside the engine | | **not built** |
 | A real checkpoint (Qwen2.5-0.5B) and its tokenizer | | **not built** |
-| Docker images and a Docker Swarm stack | | **not built** |
+| Docker image and a Docker Swarm stack (one gateway service) | `Dockerfile`, `deploy/stack.yml` | written and partly tested; image build not yet run; see [deployment.md](deployment.md) |
 | NCCL backend | | switchable in design, **cannot be run on this hardware** |
 
 ## A request, from start to finish
@@ -149,8 +149,8 @@ doing work instead of 63%).
 ## Honest limits
 
 - **No multi-node run yet.** The two workers are threads (or, with `--backend process`, processes) on one machine and one CPU. The all-reduce is real,
-  but it is a barrier and shared memory, not a network. Separate processes (the gloo group already exists)
-  and then separate machines are the next step, followed by the Docker Swarm stack.
+  but it is a barrier and shared memory, not a network. Separate machines (the gloo group already exists) are the next step;
+  the Docker Swarm stack is written for one node.
 - **The measured result is a slowdown.** On the laptop's two cores with a tiny model, two workers are slower
   than one: the thread hand-offs and the all-reduces cost more than the maths they split. `docs/benchmark-results.md`
   holds the measured numbers. A speed-up needs a model large enough that the maths dominates, and real
@@ -161,7 +161,8 @@ doing work instead of 63%).
   into one matrix multiplication is not built.
 - **NCCL** cannot run on this hardware (no NVIDIA GPU), so the final report states the gloo results only.
 
-## Deployment (design intent, not built)
+## Deployment
 
-Docker images for the gateway and the workers, deployed as a Docker Swarm stack with placement constraints
-for the workers. Development and all tests run without Docker.
+One image for the gateway (with its process workers) and a one-service Swarm stack with a health check, resource limits and a
+restart policy: [deployment.md](deployment.md). Separate worker images with placement constraints, for workers on different machines,
+are design intent and not built. Development and all tests run without Docker.

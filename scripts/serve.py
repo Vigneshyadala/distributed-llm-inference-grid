@@ -20,7 +20,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from grid.gateway import BACKENDS, MODELS, build_engine, create_app  # noqa: E402
 
 
-def main():
+def build_parser():
     parser = argparse.ArgumentParser(description="Run the gateway on the simulated model.")
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8765)
@@ -34,7 +34,11 @@ def main():
                         help="with --model tiny: run it on this many tensor-parallel workers (real all-reduce)")
     parser.add_argument("--backend", choices=BACKENDS, default="thread",
                         help="with --workers 2: run the workers as threads or as separate processes")
-    args = parser.parse_args()
+    return parser
+
+
+def main():
+    args = build_parser().parse_args()
 
     import uvicorn
 
