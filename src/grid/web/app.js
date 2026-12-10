@@ -26,7 +26,7 @@
               blocks: [], rate: [], paused: false };
 
   function resetState() {
-    S.nextStep = 0; S.reqs.clear(); S.order = []; S.rate = [];
+    S.nextStep = 0; S.reqs.clear(); S.order = []; S.rate = []; L.rows = null; L.c = L.r = null;
     dirty();
   }
   function ensureReq(id, init) {
@@ -213,6 +213,7 @@
     $("#worker-1").style.opacity = real && !two ? 0.28 : 1;  // a single real worker leaves the second box unused
     $("#ar-link").classList.toggle("on", two);
     $("#tp-line").hidden = !two;
+    $("#layers").hidden = !two;
     if (!two) { $("#worker-0").querySelector(".sub").textContent = "0"; $("#worker-1").querySelector(".sub").textContent = "1"; }
     $("#model-note").textContent = two
       ? "A real tiny Llama-style transformer (random weights) is split across two tensor-parallel workers that add up their partial results with a real all-reduce in every block. The numbers on the worker boxes are their compute time for the last step; the amber glow marks the slower one."
@@ -224,9 +225,43 @@
       : "The engine's event feed, as it happens. The tokens are placeholders from the simulated model; the scheduling, batching and memory are real.";
   }
   function restart(el, name) { el.classList.remove(name); void el.getBoundingClientRect(); el.classList.add(name); }
+  const L = { rows: null, c: null, r: null };                       // per-layer bars and their smoothed values
+  function buildLayers(workers, layers) {
+    const host = $("#layer-rows"); host.textContent = "";
+    L.rows = []; L.c = []; L.r = [];
+    for (let w = 0; w < workers; w++) { L.c.push(new Array(layers).fill(null)); L.r.push(new Array(layers).fill(null)); }
+    for (let i = 0; i < layers; i++) {
+      const row = document.createElement("div"), name = document.createElement("span"), bars = document.createElement("span");
+      row.className = "lrow"; name.className = "ln"; name.textContent = "L" + i; bars.className = "lbars";
+      const cells = [];
+      for (let w = 0; w < workers; w++) {
+        const bar = document.createElement("span"), c = document.createElement("i"), r = document.createElement("i");
+        bar.className = "lb"; c.className = "c"; r.className = "r"; bar.append(c, r); bars.append(bar); cells.push({ bar, c, r });
+      }
+      row.append(name, bars); host.append(row); L.rows.push(cells);
+    }
+  }
+  function layersStep(l) {
+    if (!l || !l.compute_ms || !l.compute_ms.length || !l.compute_ms[0].length) return;
+    const workers = l.compute_ms.length, layers = l.compute_ms[0].length;
+    if (!L.rows || L.rows.length !== layers || L.rows[0].length !== workers) buildLayers(workers, layers);
+    const k = 0.25, mix = (old, v) => (old === null ? v : old * (1 - k) + v * k);
+    let top = 0;
+    for (let w = 0; w < workers; w++) for (let i = 0; i < layers; i++) {
+      L.c[w][i] = mix(L.c[w][i], l.compute_ms[w][i]); L.r[w][i] = mix(L.r[w][i], l.reduce_ms[w][i]);
+      top = Math.max(top, L.c[w][i] + L.r[w][i]);
+    }
+    top = top || 1;
+    for (let w = 0; w < workers; w++) for (let i = 0; i < layers; i++) {
+      const cell = L.rows[i][w], c = L.c[w][i], r = L.r[w][i];
+      cell.c.style.width = (100 * c / top) + "%"; cell.r.style.width = (100 * r / top) + "%";
+      cell.bar.title = "worker " + w + ", layer " + i + ": " + c.toFixed(2) + " ms computing, " + r.toFixed(2) + " ms in all-reduces";
+    }
+  }
   function workersStep(ev) {
     const w = ev.workers;
     if (!w) return;
+    layersStep(w.layers);
     const nodes = [$("#worker-0"), $("#worker-1")], hi = Math.max.apply(null, w.compute_ms), lo = Math.min.apply(null, w.compute_ms);
     nodes.forEach((n, i) => {
       n.querySelector(".sub").textContent = w.compute_ms[i].toFixed(1) + " ms";

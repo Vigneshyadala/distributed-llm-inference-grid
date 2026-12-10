@@ -30,17 +30,25 @@ def rms_norm(x, weight, eps=1e-6):
 
 
 class TransformerModel:
-    """Embedding, N x (attention + MLP with residuals), final norm and output head."""
+    """Embedding, N x (attention + MLP with residuals), final norm and output head.
+
+    After each call `last_layers` holds, for every layer, the milliseconds spent computing and the
+    milliseconds spent inside all-reduces (waiting for the other workers included), summed over the
+    requests of the step.
+    """
 
     name = "tiny-llama"
 
-    def __init__(self, cache, layers, embed, final_norm, lm_head, eps=1e-6):
+    def __init__(self, cache, layers, embed, final_norm, lm_head, eps=1e-6, group=None):
         if len(layers) != cache.layers:
             raise ValueError(f"the cache holds {cache.layers} layers but the model has {len(layers)}")
         self.cache, self.layers, self.eps = cache, layers, eps
         self.embed, self.final_norm, self.lm_head = embed, final_norm, lm_head
         self.vocab = embed.shape[0]
         self._last = {}                   # request id -> the token it answered most recently
+        self.group = group if group is not None else SoloGroup()
+        self.last_layers = None
+        self._tally = None
 
     @classmethod
     def from_tensors(cls, cache, tensors, config, rope_theta=1_000_000.0, eps=1e-6, group=None):
@@ -70,7 +78,7 @@ class TransformerModel:
             layers.append((tensors[p + "input_layernorm.weight"], attention,
                            tensors[p + "post_attention_layernorm.weight"], mlp))
         return cls(cache, layers, tensors["model.embed_tokens.weight"], tensors["model.norm.weight"],
-                   tensors["lm_head.weight"], eps)
+                   tensors["lm_head.weight"], eps, group=group)
 
     def _run(self, request, ids):
         """Push `ids` through every layer for one request and return its next token."""
@@ -78,9 +86,13 @@ class TransformerModel:
             raise ValueError(f"token ids must be between 0 and {self.vocab - 1}")
         x = self.embed[np.asarray(ids)][None]                       # [1, tokens, hidden]
         for index, (input_norm, attention, post_norm, mlp) in enumerate(self.layers):
+            started, reduced = time.perf_counter(), self.group.reduce_seconds
             out, _ = attention(rms_norm(x, input_norm, self.eps), cache=self.cache.view(request.id, index))
             x = x + out
             x = x + mlp(rms_norm(x, post_norm, self.eps))
+            spent, waited = time.perf_counter() - started, self.group.reduce_seconds - reduced
+            self._tally[0][index] += spent - waited
+            self._tally[1][index] += waited
         last = rms_norm(x[:, -1], self.final_norm, self.eps)         # only the newest position predicts
         return int(np.argmax(last @ self.lm_head.T))
 
@@ -88,6 +100,7 @@ class TransformerModel:
         for request_id in [r for r in self._last if not self.cache.has_sequence(r)]:
             del self._last[request_id]                               # finished requests leave no state behind
         tokens = {}
+        self._tally = ([0.0] * len(self.layers), [0.0] * len(self.layers))
         for request in plan.prefill:
             ids = getattr(request, "prompt_ids", None)
             if ids is None:
@@ -96,6 +109,8 @@ class TransformerModel:
         for request in plan.decode:
             tokens[request.id] = self._run(request, [self._last[request.id]])
         self._last.update(tokens)
+        self.last_layers = {"compute_ms": [round(1000 * s, 3) for s in self._tally[0]],
+                            "reduce_ms": [round(1000 * s, 3) for s in self._tally[1]]}
         return tokens
 
 
@@ -112,7 +127,7 @@ class TensorParallelModel:
     numbers for the same request.
 
     After each step `last_step` holds, per worker, the time spent computing and the time spent in
-    all-reduces, which includes waiting for the slower worker.
+    all-reduces, which includes waiting for the slower worker, and the same split for every layer.
     """
 
     name = "tiny-llama"
@@ -163,10 +178,10 @@ class TensorParallelModel:
                 tokens = model(plan)
                 elapsed = time.perf_counter() - started
                 waited = group.reduce_seconds - before
-                self._results.put((rank, True, tokens, 1000 * (elapsed - waited), 1000 * waited))
+                self._results.put((rank, True, tokens, 1000 * (elapsed - waited), 1000 * waited, model.last_layers))
             except BaseException as exc:  # noqa: BLE001 - reported to the engine, never swallowed
                 group._hub.barrier.abort()     # release workers that are waiting for this one
-                self._results.put((rank, False, exc, 0.0, 0.0))
+                self._results.put((rank, False, exc, 0.0, 0.0, None))
 
     def _sync_caches(self):
         """Make every worker's cache hold exactly the sequences the scheduler's cache holds."""
@@ -206,7 +221,9 @@ class TensorParallelModel:
             raise RuntimeError(f"workers disagree on the next tokens: {answers}")
         self.last_step = {"compute_ms": [round(r[3], 3) for r in replies],
                           "reduce_ms": [round(r[4], 3) for r in replies],
-                          "reduces": self.groups[0].reduce_calls}
+                          "reduces": self.groups[0].reduce_calls,
+                          "layers": {"compute_ms": [r[5]["compute_ms"] for r in replies],
+                                     "reduce_ms": [r[5]["reduce_ms"] for r in replies]}}
         for group in self.groups:
             group.reset_stats()
         return answers[0]

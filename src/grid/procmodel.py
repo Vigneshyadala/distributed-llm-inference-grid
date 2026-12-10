@@ -141,10 +141,11 @@ def _serve(rank, world_size, names, capacity, barrier, tensors, config, cache_sh
                 raise RuntimeError(f"worker {rank} was told to fail")
             tokens = model(plan)
             elapsed, waited = time.perf_counter() - started, group.reduce_seconds - before
-            results.put(("step", rank, True, tokens, 1000 * (elapsed - waited), 1000 * waited, group.reduce_calls))
+            results.put(("step", rank, True, tokens, 1000 * (elapsed - waited), 1000 * waited, group.reduce_calls,
+                         model.last_layers))
         except BaseException as exc:  # noqa: BLE001 - reported to the engine, never swallowed
             group.abort()                               # release workers that are waiting for this one
-            results.put(("step", rank, False, exc, 0.0, 0.0, 0))
+            results.put(("step", rank, False, exc, 0.0, 0.0, 0, None))
         group.reset_stats()
     group.close()
 
@@ -239,7 +240,9 @@ class ProcessTensorParallelModel:
         for request in plan.decode:
             self.cache.advance(request.id, 1)
         self.last_step = {"compute_ms": [round(r[4], 3) for r in replies],
-                          "reduce_ms": [round(r[5], 3) for r in replies], "reduces": replies[0][6]}
+                          "reduce_ms": [round(r[5], 3) for r in replies], "reduces": replies[0][6],
+                          "layers": {"compute_ms": [r[7]["compute_ms"] for r in replies],
+                                     "reduce_ms": [r[7]["reduce_ms"] for r in replies]}}
         return answers[0]
 
     def fail_next_step(self, rank):

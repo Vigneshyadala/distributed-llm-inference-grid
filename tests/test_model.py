@@ -6,7 +6,7 @@ from grid.engine import Engine
 from grid.gateway import build_engine, hash_tokenizer
 from grid.kvcache import PagedKVCache
 from grid.model import TransformerModel
-from grid.scheduler import Scheduler
+from grid.scheduler import Request, Scheduler
 from grid.tinymodel import tiny_config, tiny_tensors
 
 CONFIG = tiny_config()
@@ -170,3 +170,18 @@ def test_the_simulated_model_is_still_the_default():
     assert reply["tokens"] == [1000, 1001, 1002]
     with pytest.raises(ValueError):
         build_engine(model="gpt")
+
+
+def test_a_single_worker_reports_the_time_of_every_layer():
+    cache = PagedKVCache(CONFIG["layers"], CONFIG["kv_heads"], CONFIG["head_dim"], 4, 16)
+    model = TransformerModel.from_tensors(cache, TENSORS, CONFIG)
+    assert model.last_layers is None
+    scheduler = Scheduler(cache, max_batch_size=2)
+    request = scheduler.submit(Request("a", 3, 4))
+    request.prompt_ids = [1, 2, 3]
+    plan = scheduler.next_step()
+    scheduler.complete_step(plan, model(plan))
+    layers = model.last_layers
+    assert len(layers["compute_ms"]) == len(layers["reduce_ms"]) == CONFIG["layers"]
+    assert all(ms > 0 for ms in layers["compute_ms"])
+    assert all(ms < 0.5 for ms in layers["reduce_ms"])             # one worker has nobody to wait for: only call overhead

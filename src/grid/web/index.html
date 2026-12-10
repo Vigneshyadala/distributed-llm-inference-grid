@@ -65,6 +65,11 @@
         <text id="g-cache" x="220" y="285" text-anchor="middle" class="sub">KV cache: blocks 0 / 0</text>
       </svg>
       <p class="tp-line" id="tp-line" hidden></p>
+      <div class="layers" id="layers" hidden>
+        <p class="layers-head"><b>Where a step's time goes, layer by layer</b> <span class="lk c">compute</span> <span class="lk r">all-reduce (waiting included)</span></p>
+        <div id="layer-rows" role="img" aria-label="Per-layer time of each worker: compute and all-reduce"></div>
+        <p class="note small">Two bars per layer, worker 0 above worker 1, on one scale and smoothed over recent steps. Hover a bar for the numbers.</p>
+      </div>
       <p class="note small" id="model-note">Workers are simulated until the real model is connected. The scheduler and cache are real.</p>
     </div>
   </section>

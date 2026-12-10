@@ -162,6 +162,7 @@ def test_the_gateway_serves_two_workers_and_reports_them():
         assert len(info["compute_ms"]) == len(info["reduce_ms"]) == 2
         assert info["reduces"] == 4 * (len(step["prefill"]) + len(step["decode"]))
         assert all(ms >= 0 for ms in info["compute_ms"] + info["reduce_ms"])
+        assert_layers_add_up(info)                              # the dashboard's per-layer bars come from this
 
 
 def test_one_worker_and_the_simulated_model_report_their_worker_counts():
@@ -174,3 +175,30 @@ def test_one_worker_and_the_simulated_model_report_their_worker_counts():
         assert client.get("/stats").json()["workers"] == 1
     with TestClient(create_app(build_engine())) as client:
         assert client.get("/stats").json()["workers"] is None
+
+
+def assert_layers_add_up(step):
+    """The per-layer split must account for the per-worker totals: nothing invented, nothing lost."""
+    layers = step["layers"]
+    assert len(layers["compute_ms"]) == len(layers["reduce_ms"]) == 2
+    for rank in range(2):
+        assert len(layers["compute_ms"][rank]) == len(layers["reduce_ms"][rank]) == CONFIG["layers"]
+        assert all(ms >= 0 for ms in layers["compute_ms"][rank] + layers["reduce_ms"][rank])
+        assert sum(layers["compute_ms"][rank]) <= step["compute_ms"][rank] + 0.01      # embedding and head are not in a layer
+        assert abs(sum(layers["reduce_ms"][rank]) - step["reduce_ms"][rank]) <= 0.01   # every all-reduce is inside a layer
+        assert sum(layers["compute_ms"][rank]) > 0
+
+
+def test_every_layer_reports_its_own_compute_and_all_reduce_time():
+    model = TensorParallelModel.from_tensors(TENSORS, CONFIG, 2, 4, 32)
+    try:
+        scheduler = Scheduler(model.cache, max_batch_size=2)
+        for name, ids in (("a", [1, 2, 3, 4]), ("b", [9, 8])):
+            scheduler.submit(Request(name, len(ids), 6)).prompt_ids = ids
+        for _ in range(3):                                   # a prefill step with two requests, then decode steps
+            plan = scheduler.next_step()
+            scheduler.complete_step(plan, model(plan))
+            assert_layers_add_up(model.last_step)
+        assert any(ms > 0 for ms in model.last_step["layers"]["reduce_ms"][0] + model.last_step["layers"]["reduce_ms"][1])
+    finally:
+        model.close()
