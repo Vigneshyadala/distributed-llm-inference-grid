@@ -41,7 +41,7 @@ flowchart LR
 | Workers as separate OS processes inside the engine | `procmodel.py` (`ProcessTensorParallelModel`) | built; `--backend process`, see [process-workers.md](process-workers.md) |
 | Workers on separate machines inside the engine | | **not built** |
 | A real checkpoint (Qwen2.5-0.5B) and its tokenizer | | **not built** |
-| Docker image and a Docker Swarm stack (one gateway service) | `Dockerfile`, `deploy/stack.yml` | written and partly tested; image build not yet run; see [deployment.md](deployment.md) |
+| Docker image and a Docker Swarm stack (one gateway service) | `Dockerfile`, `deploy/stack.yml` | built, run and smoke-tested on Windows with Docker Desktop (single node); see [deployment.md](deployment.md) |
 | NCCL backend | | switchable in design, **cannot be run on this hardware** |
 
 ## A request, from start to finish
@@ -118,9 +118,9 @@ doing work instead of 63%).
 - **Cancellation.** A client that goes away aborts its request before the next step and frees its blocks.
 - **Observability.** `GET /stats` returns scheduler and cache counters. `/ws/events` streams every submission,
   step and finish; a slow subscriber loses its oldest events instead of slowing the engine. With two workers
-  each step also carries per-worker compute and all-reduce times.
+  each step also carries per-worker compute and all-reduce times, and the same split for every layer.
 - **Dashboard.** Draws the request path, a swimlane per request, the block map, a live terminal, and with
-  two workers the all-reduce link and the slower worker. It shows which model is running and falls back to a
+  two workers the all-reduce link, the slower worker and a per-layer bar of compute against all-reduce time. It shows which model is running and falls back to a
   recorded real run when no server is live.
 
 ## How correctness is shown

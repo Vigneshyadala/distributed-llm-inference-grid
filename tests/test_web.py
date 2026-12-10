@@ -88,3 +88,12 @@ def test_record_run_writes_a_replayable_file(tmp_path):
     data = json.loads(out.read_text(encoding="utf-8"))
     assert data["events"][0]["type"] == "snapshot" and any(e["type"] == "step" for e in data["events"])
     assert "recorded" in result.stdout and "steps" in result.stdout
+
+
+def test_the_dashboard_has_the_per_layer_panel_and_its_script():
+    html = (WEB_DIR / "index.html").read_text(encoding="utf-8")
+    script = (WEB_DIR / "app.js").read_text(encoding="utf-8")
+    style = (WEB_DIR / "style.css").read_text(encoding="utf-8")
+    for element in ("layers", "layer-rows"):
+        assert f'id="{element}"' in html and f"#{element}" in script
+    assert "layersStep(w.layers)" in script and ".lrow" in style

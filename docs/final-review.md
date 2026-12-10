@@ -10,7 +10,7 @@ root with the virtual environment active. The architecture report is [architectu
 | Distributed inference engine generating tokens across multiple nodes | **partly**: real tokens from a real transformer on two tensor-parallel workers, and the workers can be separate OS processes (`--backend process`), but on one machine, not separate nodes | `python scripts/serve.py --model tiny --workers 2 --backend process`, [process-workers.md](process-workers.md) |
 | Continuous batching and KV-cache optimisation verified | done | `python scripts/batch_demo.py --check`, `python scripts/kv_demo.py --check`, [batching.md](batching.md), [kv-cache.md](kv-cache.md) |
 | Final architectural report | drafted, as built | [architecture.md](architecture.md) |
-| Deployment scripts (Docker Swarm) | **partly**: Dockerfile, Swarm stack file and smoke test written; stack accepted by a real single-node Swarm; image build not yet run | [deployment.md](deployment.md), `deploy/stack.yml`, `python deploy/smoke.py` |
+| Deployment scripts (Docker Swarm) | **built, single node**: Dockerfile, Swarm stack and smoke test; image built and the stack deployed and smoke-tested on Windows with Docker Desktop | [deployment.md](deployment.md), `deploy/stack.yml`, `python deploy/smoke.py` |
 | Load tests (time to first token, inter-node latency) | time to first token and tokens per second done; inter-node latency needs separate nodes | `python scripts/load_test.py`, `python scripts/benchmark.py` |
 
 ## A five-minute demo, in order
@@ -28,8 +28,8 @@ root with the virtual environment active. The architecture report is [architectu
 
 ## Honest limits to state up front
 
-- The two workers are threads or processes on one machine; there is no multi-node run yet, and the Docker image
-  has not yet been built and run (only the stack file and the server's dependencies were checked).
+- The two workers are threads or processes on one machine; there is no multi-node run yet, so the Swarm
+  deployment is a single node with one replica.
 - On this laptop (2 CPU cores, no GPU) with a tiny model, two workers are slower than one; the benchmark
   measures that and the report explains why.
 - The model has random weights, so its tokens are numbers, not language. A real checkpoint is not connected.

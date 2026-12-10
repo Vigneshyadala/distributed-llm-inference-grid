@@ -52,6 +52,18 @@ measurements; nothing is drawn from made-up numbers.
 - bad requests fail before any worker starts; stopping the engine stops the worker threads;
 - two workers cannot be asked for a model whose key/value heads do not divide evenly (3 workers for 2 heads).
 
+## Time per layer
+
+Besides the totals, every step reports the time of each layer on each worker, split into computing and time inside the
+all-reduces (waiting for the slower worker included). `TransformerModel.last_layers` holds it for one worker; the thread and
+process models gather it into `last_step["layers"]`, and the engine puts it in every step event under `workers.layers` as
+`compute_ms` and `reduce_ms`, each a list per worker of one number per layer. The dashboard draws it as two bars per layer
+(worker 0 above worker 1) on one scale, smoothed over recent steps, with the exact numbers on hover.
+
+The split accounts for the totals: summed over layers, the all-reduce time equals the worker's all-reduce time (every all-reduce
+is inside a layer), and the layers' compute time is the worker's compute time minus the embedding and the output head. A test checks
+both for the thread workers and the process workers.
+
 ## Honest limits
 
 - The two workers are threads of one process on one CPU, and the model is tiny. This proves the splitting, the

@@ -28,7 +28,9 @@ A subscriber sees, for all requests, each with a "t" (seconds since 1970):
     {"type": "step", "step", "prefill": [ids], "decode": [ids], "finished": [ids], "running",
      "waiting", "reserved_blocks", "blocks_used", "tokens_in", "ms", "stats": {...},
      "block_map": [null | [request id, tokens held], ...],          one entry per cache block
-     "workers": {"compute_ms": [...], "reduce_ms": [...], "reduces": n}}   only with a tensor-parallel model
+     "workers": {"compute_ms": [...], "reduce_ms": [...], "reduces": n,
+                 "layers": {"compute_ms": [[per layer] per worker], "reduce_ms": [[per layer] per worker]}}}
+                                                                    only with a tensor-parallel model
     {"type": "finished",  "id", "kind": "done"|"cancelled"|"error", "reason", "tokens",
      "wait_steps", "latency_steps"}
     {"type": "stopped"}                                            the engine was shut down

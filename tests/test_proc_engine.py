@@ -292,3 +292,18 @@ def test_workers_do_not_outlive_an_engine_that_died_without_cleaning_up():
     for p in left:                                   # never leave strays behind, even when failing
         psutil.Process(p).kill()
     assert not left, f"workers still running: {left}"
+
+
+def test_process_workers_report_the_time_of_every_layer_too(shared_model):
+    from test_tp_engine import assert_layers_add_up
+
+    model = shared_model
+    scheduler = Scheduler(model.cache, max_batch_size=2)
+    for name, ids in (("p", [1, 2, 3, 4]), ("q", [9, 8])):
+        scheduler.submit(Request(name, len(ids), 6)).prompt_ids = ids
+    for _ in range(3):
+        plan = scheduler.next_step()
+        scheduler.complete_step(plan, model(plan))
+        assert_layers_add_up(model.last_step)
+    for name in ("p", "q"):
+        scheduler.abort(name, "test over")

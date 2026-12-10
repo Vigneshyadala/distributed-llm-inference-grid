@@ -52,9 +52,16 @@ Checked in a Linux sandbox with a real Docker engine and a real single-node Swar
   everywhere, the image is not root, everything the Dockerfile copies exists and is not ignored, and `requirements-serve.txt` covers every
   library the gateway imports and contains no torch.
 
-**Not tested here:** `docker build` itself. The sandbox cannot reach Docker Hub, so the base image could not be pulled and the image was
-never built, nor was a container started from it. The commands above are the test, and the first run of them is on your laptop. If the build
-or the container fails, the error message is exactly what is needed to fix it.
+Run on the developer's own machine (Windows 10, Docker Desktop, Git Bash, 9 Dec 2026):
+
+- `docker build -t grid-gateway:latest .` finished in 50 s (the dependency install took 35 s of it) and produced the image.
+- `docker run` from that image, then `python deploy/smoke.py http://127.0.0.1:23456`: all five checks passed (health, a 4-token
+  generation, stats, two workers reported, every cache block returned).
+- `docker swarm init`, `docker stack deploy -c deploy/stack.yml grid`: the service came up at 1/1 replicas with `*:23456->23456/tcp`,
+  the same smoke test passed against it, and `docker stack rm grid` and `docker swarm leave --force` cleaned up.
+
+The sandbox could not pull the base image from Docker Hub, so the build and the container run were not possible there; they were first
+run on the developer's machine, and the results above are from that run.
 
 ## Limits
 

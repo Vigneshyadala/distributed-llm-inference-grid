@@ -65,6 +65,13 @@ h1 em{font-style:normal;background:linear-gradient(90deg,var(--crimson),var(--ro
 .node.pulse rect{animation:arpulse .6s ease-out}
 @keyframes arpulse{0%{stroke-width:3.4}100%{stroke-width:1.4}}
 .tp-line{font:500 11px var(--mono);color:var(--rose);margin:10px 0 0}
+.layers{margin-top:14px}.layers-head{font:500 12px var(--mono);color:var(--muted);margin:0 0 8px}.layers-head b{display:block;color:var(--text);font-weight:600;margin-bottom:6px}
+.lk{display:inline-flex;align-items:center;gap:5px;margin-right:10px;font-size:11px}.lk::before{content:"";width:10px;height:10px;border-radius:3px;background:currentColor}
+.lk.c,.lb .c{color:var(--rose)}.lk.r,.lb .r{color:var(--crimson)}
+.lrow{display:grid;grid-template-columns:30px 1fr;gap:8px;align-items:center;margin:0 0 7px}.ln{font:600 10px var(--mono);color:var(--dim)}
+.lbars{display:grid;gap:2px}.lb{display:flex;height:7px;border-radius:4px;background:rgba(255,178,150,.07);overflow:hidden}
+.lb i{display:block;height:100%;background:currentColor;transition:width .35s ease}.lb .r{opacity:.9}
+@media (prefers-reduced-motion:reduce){.lb i{transition:none}}
 .soon .on{border-color:var(--border-hot)}.soon .on b::after{content:" · live";color:var(--rose);font-weight:500}
 .hero-graphic.hot .hot-node rect{stroke:var(--crimson);filter:drop-shadow(0 0 9px rgba(255,59,92,.55))}
 .hero-graphic.beat .hot-node rect{animation:beat .55s ease-out}
