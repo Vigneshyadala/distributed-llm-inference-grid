@@ -1,6 +1,6 @@
 # Architecture (as built)
 
-This is the architecture of the Distributed Memory Grid as it stands on 7 December: what exists and is
+This is the architecture of the Distributed Memory Grid as it stands on 11 December: what exists and is
 tested, how the parts fit together, why they are shaped this way, and what is not built yet. Where the
 text says "design intent", it describes something that is not built.
 

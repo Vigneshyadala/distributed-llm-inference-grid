@@ -67,3 +67,15 @@ def test_a_real_run_serves_every_client(server):
 def test_refusals_are_counted_not_hidden(server):
     s = load_test.run(server, clients=3, concurrency=3, prompt="word " * 5, max_new=100000)   # over the 512 limit
     assert s["refused"] == 3 and s["served"] == 0 and s["tokens_per_second"] == 0.0
+
+
+def test_staggered_requests_start_apart_and_still_all_overlap(server):
+    s = load_test.run(server, clients=4, concurrency=4, prompt="hello grid", max_new=40, stagger=0.15)
+    assert (s["requests"], s["served"], s["refused"]) == (4, 4, 0)
+    assert s["wall_seconds"] >= 3 * 0.15                       # the last request started 0.45 s in
+    assert s["total_ms"]["max"] > 0
+
+
+def test_a_negative_stagger_is_refused(server):
+    with pytest.raises(ValueError, match="negative"):
+        load_test.run(server, clients=1, concurrency=1, prompt="x", max_new=1, stagger=-1)

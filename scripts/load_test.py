@@ -2,6 +2,7 @@
 
     python scripts/serve.py --port 23456 --step-seconds 0.02        (in one terminal)
     python scripts/load_test.py --url ws://127.0.0.1:23456 --clients 32 --max-new 24
+    python scripts/load_test.py --url ws://127.0.0.1:23456 --clients 8 --stagger 0.6      (for a screen recording)
 
 Every client opens /v1/stream, sends one prompt and reads tokens until the reply ends. The report
 gives, for the whole run, requests served or refused, tokens per second, and p50/p95/max for
@@ -77,10 +78,17 @@ def summarise(results, wall):
             "ttft_ms": stats(ttft), "total_ms": stats(total)}
 
 
-def run(url, clients, concurrency, prompt, max_new):
+def run(url, clients, concurrency, prompt, max_new, stagger=0.0):
+    """Send `clients` requests, `stagger` seconds apart (0: all at once), at most `concurrency` in flight."""
+    if stagger < 0:
+        raise ValueError("stagger must not be negative")
     start = time.perf_counter()
     with ThreadPoolExecutor(max_workers=concurrency) as pool:
-        futures = [pool.submit(one_client, url, f"{prompt} {i}", max_new) for i in range(clients)]
+        futures = []
+        for i in range(clients):
+            if stagger and i:
+                time.sleep(stagger)            # requests join the running batch one by one, as in a demo
+            futures.append(pool.submit(one_client, url, f"{prompt} {i}", max_new))
         results = [f.result() for f in futures]
     return summarise(results, time.perf_counter() - start)
 
@@ -106,10 +114,13 @@ def main():
     parser.add_argument("--concurrency", type=int, default=None, help="requests in flight at once (default: all)")
     parser.add_argument("--max-new", type=int, default=24)
     parser.add_argument("--prompt", default="load test prompt")
+    parser.add_argument("--stagger", type=float, default=0.0, metavar="SECONDS",
+                        help="wait this long between starting requests, so they join the batch one by one")
     parser.add_argument("--json", metavar="FILE", help="also write the numbers to this file")
     args = parser.parse_args()
 
-    summary = run(args.url, args.clients, args.concurrency or args.clients, args.prompt, args.max_new)
+    summary = run(args.url, args.clients, args.concurrency or args.clients, args.prompt, args.max_new,
+                   args.stagger)
     print(format_report(summary))
     if args.json:
         with open(args.json, "w", encoding="utf-8") as fh:

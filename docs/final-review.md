@@ -11,9 +11,12 @@ root with the virtual environment active. The architecture report is [architectu
 | Continuous batching and KV-cache optimisation verified | done | `python scripts/batch_demo.py --check`, `python scripts/kv_demo.py --check`, [batching.md](batching.md), [kv-cache.md](kv-cache.md) |
 | Final architectural report | drafted, as built | [architecture.md](architecture.md) |
 | Deployment scripts (Docker Swarm) | **built, single node**: Dockerfile, Swarm stack and smoke test; image built and the stack deployed and smoke-tested on Windows with Docker Desktop | [deployment.md](deployment.md), `deploy/stack.yml`, `python deploy/smoke.py` |
+| Recorded demo | script written; recording to be made on the developer's machine | [demo-script.md](demo-script.md) |
 | Load tests (time to first token, inter-node latency) | time to first token and tokens per second done; inter-node latency needs separate nodes | `python scripts/load_test.py`, `python scripts/benchmark.py` |
 
 ## A five-minute demo, in order
+
+A timed three-minute version for recording is in [demo-script.md](demo-script.md).
 
 1. **Tests.** `python -m pytest -q`: everything passes.
 2. **Exactness.** Two workers give the same tokens as one, and both match an independent numpy
