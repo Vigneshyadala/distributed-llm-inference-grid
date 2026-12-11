@@ -127,6 +127,10 @@ python scripts/load_test.py --url ws://127.0.0.1:8765 --clients 32 --max-new 24
 
 Sends many streamed requests at once and reports served and refused requests, tokens per second, and p50/p95/max for time to first token and for the full reply. Until the real model is connected it measures the scheduler, cache and gateway, not model speed. More in [docs/load-test.md](docs/load-test.md).
 
+### Demo
+
+A three-minute script for a screen recording or a live demo, with what to say and what not to claim, is in [docs/demo-script.md](docs/demo-script.md). `python scripts/load_test.py --stagger 0.8` sends requests one after another so they visibly join the running batch.
+
 ### A real model behind the engine
 
 ```
